@@ -6,11 +6,20 @@ import com.example.fraud_flag_api.repository.TransactionRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
+import java.time.LocalDateTime;
+import java.util.List;
+
 @Service
 @RequiredArgsConstructor
 public class TransactionService {
 
     private final TransactionRepository transactionRepository;
+
+    private static final double HIGH_AMOUNT_THRESHOLD = 1000.0;
+    private static final int VELOCITY_LIMIT = 3;
+    private static final int VELOCITY_WINDOW_MINUTES = 5;
+    private static final List<String> SUSPICIOUS_CATEGORIES = List.of("gambling", "crypto");
+
 
     public Transaction processTransaction(TransactionRequest request) {
         Transaction transaction = new Transaction();
@@ -18,9 +27,43 @@ public class TransactionService {
         transaction.setAmount(request.getAmount());
         transaction.setMerchantCategory(request.getMerchantCategory());
         transaction.setTimestamp(request.getTimestamp());
-        transaction.setFlagged(false);
-        transaction.setFlagReason(null);
+
+        String flagReason = evaluateFraudRules(transaction);
+        transaction.setFlagged(flagReason != null);
+        transaction.setFlagReason(flagReason);
+
 
         return transactionRepository.save(transaction);
+    }
+
+    private String evaluateFraudRules(Transaction transaction) {
+        if (isHighAmount(transaction)) {
+            return "High transaction amount";
+        }
+
+        if (isSuspiciousMerchant(transaction)) {
+            return "Suspicious merchant category";
+        }
+
+        if (isHighVelocity(transaction)) {
+            return "Too many transactions in a short window";
+        }
+        return null;
+    }
+
+    private boolean isHighAmount(Transaction transaction) {
+        return transaction.getAmount() != null && transaction.getAmount() > HIGH_AMOUNT_THRESHOLD;
+    }
+
+    private boolean isSuspiciousMerchant(Transaction transaction) {
+        return transaction.getMerchantCategory() != null
+                && SUSPICIOUS_CATEGORIES.contains(transaction.getMerchantCategory().toLowerCase());
+    }
+
+    private boolean isHighVelocity(Transaction transaction) {
+        LocalDateTime windowStart = transaction.getTimestamp().minusMinutes(VELOCITY_WINDOW_MINUTES);
+        List<Transaction> recentTransactions = transactionRepository
+                .findByCardIdAndTimestampAfter(transaction.getCardId(), windowStart);
+        return recentTransactions.size() >= VELOCITY_LIMIT;
     }
 }
