@@ -3,6 +3,7 @@ package com.example.fraud_flag_api.service;
 import com.example.fraud_flag_api.dto.TransactionRequest;
 import com.example.fraud_flag_api.model.Transaction;
 import com.example.fraud_flag_api.repository.TransactionRepository;
+import com.example.fraud_flag_api.exception.TransactionNotFoundException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -12,6 +13,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.time.LocalDateTime;
 import java.util.Collections;
 import java.util.List;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -94,5 +96,13 @@ class TransactionServiceTest {
 
         assertTrue(result.isFlagged());
         assertEquals("Too many transactions in a short window", result.getFlagReason());
+    }
+
+    @Test
+    void shouldThrowWhenTransactionNotFound() {
+        when(transactionRepository.findById(99L)).thenReturn(Optional.empty());
+
+        assertThrows(TransactionNotFoundException.class,
+                () -> transactionService.getTransactionById(99L));
     }
 }
